@@ -6,11 +6,14 @@ import com.hospital.backend.dto.response.WorkingHoursResponse;
 import com.hospital.backend.entity.DoctorProfile;
 import com.hospital.backend.entity.WorkingHours;
 import com.hospital.backend.enums.AppointmentStatus;
+import com.hospital.backend.enums.LeaveStatus;
 import com.hospital.backend.exception.ResourceNotFoundException;
 import com.hospital.backend.repository.AppointmentRequestRepository;
 import com.hospital.backend.repository.DoctorProfileRepository;
+import com.hospital.backend.repository.LeaveRequestRepository;
 import com.hospital.backend.repository.WorkingHoursRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
@@ -28,15 +31,27 @@ public class SlotService {
     private final DoctorProfileRepository doctorProfileRepository;
     private final WorkingHoursRepository workingHoursRepository;
     private final AppointmentRequestRepository appointmentRequestRepository;
+    private final LeaveRequestRepository leaveRequestRepository;
+
+    @Autowired
+    public SlotService(
+            DoctorProfileRepository doctorProfileRepository,
+            WorkingHoursRepository workingHoursRepository,
+            AppointmentRequestRepository appointmentRequestRepository,
+            LeaveRequestRepository leaveRequestRepository
+    ) {
+        this.doctorProfileRepository = doctorProfileRepository;
+        this.workingHoursRepository = workingHoursRepository;
+        this.appointmentRequestRepository = appointmentRequestRepository;
+        this.leaveRequestRepository = leaveRequestRepository;
+    }
 
     public SlotService(
             DoctorProfileRepository doctorProfileRepository,
             WorkingHoursRepository workingHoursRepository,
             AppointmentRequestRepository appointmentRequestRepository
     ) {
-        this.doctorProfileRepository = doctorProfileRepository;
-        this.workingHoursRepository = workingHoursRepository;
-        this.appointmentRequestRepository = appointmentRequestRepository;
+        this(doctorProfileRepository, workingHoursRepository, appointmentRequestRepository, null);
     }
 
     public List<WorkingHoursResponse> getWorkingHours(Long doctorId) {
@@ -76,8 +91,22 @@ public class SlotService {
         workingHoursRepository.delete(wh);
     }
 
+    public boolean isDoctorOnApprovedLeave(Long doctorId, LocalDate date) {
+        if (leaveRequestRepository == null) {
+            return false;
+        }
+        return leaveRequestRepository.existsApprovedLeaveForDate(
+                doctorId,
+                date,
+                LeaveStatus.APPROVED
+        );
+    }
+
     public List<SlotResponse> getAvailableSlots(Long doctorId, LocalDate date) {
         DoctorProfile doctor = getDoctor(doctorId);
+        if (isDoctorOnApprovedLeave(doctorId, date)) {
+            return List.of();
+        }
         DayOfWeek day = date.getDayOfWeek();
 
         List<WorkingHours> shifts = workingHoursRepository

@@ -12,8 +12,10 @@ import com.hospital.backend.exception.ConflictException;
 import com.hospital.backend.exception.ResourceNotFoundException;
 import com.hospital.backend.repository.AppointmentRequestRepository;
 import com.hospital.backend.repository.DoctorProfileRepository;
+import com.hospital.backend.repository.LeaveRequestRepository;
 import com.hospital.backend.repository.UserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -26,15 +28,27 @@ public class AppointmentService {
     private final AppointmentRequestRepository appointmentRequestRepository;
     private final DoctorProfileRepository doctorProfileRepository;
     private final UserRepository userRepository;
+    private final LeaveRequestRepository leaveRequestRepository;
+
+    @Autowired
+    public AppointmentService(
+            AppointmentRequestRepository appointmentRequestRepository,
+            DoctorProfileRepository doctorProfileRepository,
+            UserRepository userRepository,
+            LeaveRequestRepository leaveRequestRepository
+    ) {
+        this.appointmentRequestRepository = appointmentRequestRepository;
+        this.doctorProfileRepository = doctorProfileRepository;
+        this.userRepository = userRepository;
+        this.leaveRequestRepository = leaveRequestRepository;
+    }
 
     public AppointmentService(
             AppointmentRequestRepository appointmentRequestRepository,
             DoctorProfileRepository doctorProfileRepository,
             UserRepository userRepository
     ) {
-        this.appointmentRequestRepository = appointmentRequestRepository;
-        this.doctorProfileRepository = doctorProfileRepository;
-        this.userRepository = userRepository;
+        this(appointmentRequestRepository, doctorProfileRepository, userRepository, null);
     }
 
     @Transactional
@@ -50,6 +64,7 @@ public class AppointmentService {
         }
 
         validateFutureSlot(request.appointmentDate(), request.startTime());
+        validateApprovedLeave(doctor.getId(), request.appointmentDate());
 
         boolean alreadyBooked = appointmentRequestRepository
                 .existsByDoctorIdAndAppointmentDateAndStartTimeAndStatusNot(
@@ -133,6 +148,7 @@ public class AppointmentService {
         }
 
         validateFutureSlot(request.newDate(), request.newStartTime());
+        validateApprovedLeave(appointment.getDoctor().getId(), request.newDate());
 
         boolean slotTaken = appointmentRequestRepository
                 .existsByDoctorIdAndAppointmentDateAndStartTimeAndStatusNot(
@@ -184,6 +200,19 @@ public class AppointmentService {
         if (date.isBefore(LocalDate.now())
                 || (date.equals(LocalDate.now()) && !time.isAfter(LocalTime.now()))) {
             throw new IllegalArgumentException("Appointment must be in the future.");
+        }
+    }
+
+    private void validateApprovedLeave(Long doctorId, LocalDate date) {
+        if (leaveRequestRepository == null) {
+            return;
+        }
+        if (leaveRequestRepository.existsApprovedLeaveForDate(
+                doctorId,
+                date,
+                com.hospital.backend.enums.LeaveStatus.APPROVED
+        )) {
+            throw new ConflictException("This doctor is on approved leave on the selected date.");
         }
     }
 
