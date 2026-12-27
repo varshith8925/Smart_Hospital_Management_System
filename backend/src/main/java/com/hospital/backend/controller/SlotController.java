@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -34,8 +36,13 @@ public class SlotController {
     @PreAuthorize("hasAnyRole('ADMIN', 'DOCTOR')")
     public ResponseEntity<WorkingHoursResponse> addWorkingHours(
             @PathVariable Long doctorId,
-            @Valid @RequestBody WorkingHoursRequest request
+            @Valid @RequestBody WorkingHoursRequest request,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
+        if (userDetails.getAuthorities().stream()
+                .noneMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"))) {
+            slotService.verifyDoctorOwnership(doctorId, userDetails.getUsername());
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(slotService.addWorkingHours(doctorId, request));
     }
@@ -44,8 +51,13 @@ public class SlotController {
     @PreAuthorize("hasAnyRole('ADMIN', 'DOCTOR')")
     public ResponseEntity<Void> deleteWorkingHours(
             @PathVariable Long doctorId,
-            @PathVariable Long workingHoursId
+            @PathVariable Long workingHoursId,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
+        if (userDetails.getAuthorities().stream()
+                .noneMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"))) {
+            slotService.verifyDoctorOwnership(doctorId, userDetails.getUsername());
+        }
         slotService.deleteWorkingHours(doctorId, workingHoursId);
         return ResponseEntity.noContent().build();
     }

@@ -17,6 +17,12 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.access.AccessDeniedException;
+import jakarta.servlet.http.HttpServletResponse;
+import com.hospital.backend.exception.ErrorResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDateTime;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -49,11 +55,18 @@ public class SecurityConfig {
                         // Role-based protection
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/doctor/**").hasRole("DOCTOR")
-                        .requestMatchers("/api/patient/**", "/api/appointments/**").hasRole("PATIENT")
+                        .requestMatchers("/api/patient/**").hasRole("PATIENT")
+                        .requestMatchers("/api/appointments/**").authenticated()
 
                         // Everything else requires authentication
                         .anyRequest().authenticated()
                 )
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(authenticationEntryPoint())
+                        .accessDeniedHandler((request, response, exception) -> {
+                            writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                                    "Forbidden", "You do not have permission to access this resource.");
+                        }))
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -80,5 +93,23 @@ public class SecurityConfig {
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
         return config.getAuthenticationManager();
+    }
+
+    @Bean
+    public AuthenticationEntryPoint authenticationEntryPoint() {
+        return (request, response, exception) ->
+                writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                        "Unauthorized", "Authentication is required.");
+    }
+
+    private void writeError(HttpServletResponse response, int status, String error, String message) {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        try {
+            new ObjectMapper().findAndRegisterModules().writeValue(response.getOutputStream(),
+                    new ErrorResponse(LocalDateTime.now(), status, error, message, null));
+        } catch (Exception ignored) {
+            // The status and content type are already set.
+        }
     }
 }

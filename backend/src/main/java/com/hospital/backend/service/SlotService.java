@@ -24,6 +24,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.hospital.backend.exception.BadRequestException;
 
 @Service
 public class SlotService {
@@ -79,6 +80,13 @@ public class SlotService {
                 .build());
 
         return toResponse(saved);
+    }
+
+    public void verifyDoctorOwnership(Long doctorId, String email) {
+        DoctorProfile doctor = getDoctor(doctorId);
+        if (!doctor.getUser().getEmail().equalsIgnoreCase(email)) {
+            throw new BadRequestException("You can only modify your own working hours.");
+        }
     }
 
     @Transactional

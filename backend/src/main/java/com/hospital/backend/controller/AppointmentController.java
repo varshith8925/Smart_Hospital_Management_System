@@ -29,10 +29,11 @@ public class AppointmentController {
     @PreAuthorize("hasRole('PATIENT')")
     public ResponseEntity<AppointmentResponse> bookAppointment(
             @AuthenticationPrincipal UserDetails userDetails,
-            @Valid @RequestBody BookAppointmentRequest request
+            @Valid @RequestBody BookAppointmentRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(appointmentService.bookAppointment(userDetails.getUsername(), request));
+                .body(appointmentService.bookAppointment(userDetails.getUsername(), request, idempotencyKey));
     }
 
     @GetMapping("/my")

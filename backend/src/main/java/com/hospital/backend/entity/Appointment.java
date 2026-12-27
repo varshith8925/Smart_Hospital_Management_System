@@ -50,6 +50,9 @@ public class Appointment {
 
     private String reason;
 
+    @Column(unique = true)
+    private String idempotencyKey;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 }

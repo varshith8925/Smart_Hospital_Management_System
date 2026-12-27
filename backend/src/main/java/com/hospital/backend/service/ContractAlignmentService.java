@@ -175,11 +175,31 @@ public class ContractAlignmentService {
     ) {
         Appointment appointment = appointmentRepository.findById(appointmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Appointment not found with id: " + appointmentId));
-        DoctorProfile doctor = doctorProfileRepository.findById(request.newDoctorId())
+        DoctorProfile doctor = doctorProfileRepository.findLockedById(request.newDoctorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Doctor not found with id: " + request.newDoctorId()));
+        if (!doctor.getUser().isActive()) {
+            throw new ConflictException("This doctor is currently unavailable.");
+        }
         if (appointment.getStatus() == AppointmentStatus.CANCELLED
                 || appointment.getStatus() == AppointmentStatus.COMPLETED) {
             throw new IllegalArgumentException("Cannot reschedule a cancelled or completed appointment.");
+        }
+        if (request.newDate().isBefore(LocalDate.now())
+                || (request.newDate().equals(LocalDate.now())
+                && !request.newStartTime().isAfter(java.time.LocalTime.now()))) {
+            throw new IllegalArgumentException("Appointment must be in the future.");
+        }
+        if (leaveRepository.existsApprovedLeaveForDate(
+                doctor.getId(), request.newDate(), LeaveStatus.APPROVED)) {
+            throw new ConflictException("This doctor is on approved leave on the selected date.");
+        }
+        boolean withinHours = workingHoursRepository
+                .findByDoctorIdAndDayOfWeekAndActiveTrue(doctor.getId(), request.newDate().getDayOfWeek())
+                .stream()
+                .anyMatch(hours -> !request.newStartTime().isBefore(hours.getStartTime())
+                        && !request.newStartTime().plusMinutes(doctor.getSlotDurationMins()).isAfter(hours.getEndTime()));
+        if (!withinHours) {
+            throw new ConflictException("The selected time is outside the doctor's working hours.");
         }
         boolean taken = appointmentRepository.existsByDoctorIdAndAppointmentDateAndStartTimeAndStatusNot(
                 doctor.getId(), request.newDate(), request.newStartTime(), AppointmentStatus.CANCELLED);

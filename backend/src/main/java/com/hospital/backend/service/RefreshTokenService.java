@@ -40,6 +40,9 @@ public class RefreshTokenService {
         if (existing.isRevoked() || existing.getExpiryDate().isBefore(Instant.now())) {
             throw new UnauthorizedException("Refresh token is expired or revoked. Please log in again.");
         }
+        if (!existing.getUser().isActive()) {
+            throw new UnauthorizedException("This account has been deactivated.");
+        }
 
         // Revoke old token (rotation)
         existing.setRevoked(true);

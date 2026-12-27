@@ -12,6 +12,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 public interface AppointmentRequestRepository extends JpaRepository<Appointment, Long> {
+    java.util.Optional<Appointment> findByIdempotencyKey(String idempotencyKey);
     List<Appointment> findByPatientIdOrderByAppointmentDateDescStartTimeDesc(Long patientId);
     List<Appointment> findByPatientIdAndStatusOrderByAppointmentDateDescStartTimeDesc(Long patientId, AppointmentStatus status);
     List<Appointment> findByDoctorIdOrderByAppointmentDateDescStartTimeDesc(Long doctorId);

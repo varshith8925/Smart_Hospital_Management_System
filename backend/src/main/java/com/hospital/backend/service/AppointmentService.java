@@ -14,6 +14,8 @@ import com.hospital.backend.repository.AppointmentRequestRepository;
 import com.hospital.backend.repository.DoctorProfileRepository;
 import com.hospital.backend.repository.LeaveRequestRepository;
 import com.hospital.backend.repository.UserRepository;
+import com.hospital.backend.repository.WorkingHoursRepository;
+import com.hospital.backend.entity.WorkingHours;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,18 +31,30 @@ public class AppointmentService {
     private final DoctorProfileRepository doctorProfileRepository;
     private final UserRepository userRepository;
     private final LeaveRequestRepository leaveRequestRepository;
+    private final WorkingHoursRepository workingHoursRepository;
 
     @Autowired
     public AppointmentService(
             AppointmentRequestRepository appointmentRequestRepository,
             DoctorProfileRepository doctorProfileRepository,
             UserRepository userRepository,
-            LeaveRequestRepository leaveRequestRepository
+            LeaveRequestRepository leaveRequestRepository,
+            WorkingHoursRepository workingHoursRepository
     ) {
         this.appointmentRequestRepository = appointmentRequestRepository;
         this.doctorProfileRepository = doctorProfileRepository;
         this.userRepository = userRepository;
         this.leaveRequestRepository = leaveRequestRepository;
+        this.workingHoursRepository = workingHoursRepository;
+    }
+
+    public AppointmentService(
+            AppointmentRequestRepository appointmentRequestRepository,
+            DoctorProfileRepository doctorProfileRepository,
+            UserRepository userRepository,
+            LeaveRequestRepository leaveRequestRepository
+    ) {
+        this(appointmentRequestRepository, doctorProfileRepository, userRepository, leaveRequestRepository, null);
     }
 
     public AppointmentService(
@@ -48,15 +62,38 @@ public class AppointmentService {
             DoctorProfileRepository doctorProfileRepository,
             UserRepository userRepository
     ) {
-        this(appointmentRequestRepository, doctorProfileRepository, userRepository, null);
+        this(appointmentRequestRepository, doctorProfileRepository, userRepository, null, null);
     }
 
     @Transactional
     public AppointmentResponse bookAppointment(String patientEmail, BookAppointmentRequest request) {
+        return bookAppointment(patientEmail, request, null);
+    }
+
+    @Transactional
+    public AppointmentResponse bookAppointment(
+            String patientEmail,
+            BookAppointmentRequest request,
+            String idempotencyKey
+    ) {
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            java.util.Optional<Appointment> previous =
+                    appointmentRequestRepository.findByIdempotencyKey(idempotencyKey.trim());
+            if (previous.isPresent()) {
+                Appointment existing = previous.get();
+                if (!existing.getPatient().getEmail().equalsIgnoreCase(patientEmail)
+                        || !existing.getDoctor().getId().equals(request.doctorId())
+                        || !existing.getAppointmentDate().equals(request.appointmentDate())
+                        || !existing.getStartTime().equals(request.startTime())) {
+                    throw new ConflictException("The idempotency key was already used for a different request.");
+                }
+                return toResponse(existing);
+            }
+        }
         User patient = userRepository.findByEmail(patientEmail.toLowerCase())
                 .orElseThrow(() -> new ResourceNotFoundException("Patient not found."));
 
-        DoctorProfile doctor = doctorProfileRepository.findById(request.doctorId())
+        DoctorProfile doctor = doctorProfileRepository.findLockedById(request.doctorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Doctor not found with id: " + request.doctorId()));
 
         if (!doctor.getUser().isActive()) {
@@ -65,6 +102,7 @@ public class AppointmentService {
 
         validateFutureSlot(request.appointmentDate(), request.startTime());
         validateApprovedLeave(doctor.getId(), request.appointmentDate());
+        validateWorkingHours(doctor, request.appointmentDate(), request.startTime());
 
         boolean alreadyBooked = appointmentRequestRepository
                 .existsByDoctorIdAndAppointmentDateAndStartTimeAndStatusNot(
@@ -85,10 +123,12 @@ public class AppointmentService {
                 .appointmentDate(request.appointmentDate())
                 .startTime(request.startTime())
                 .endTime(endTime)
-                .status(AppointmentStatus.CONFIRMED)
+                .status(AppointmentStatus.PENDING_PAYMENT)
                 .paymentStatus(PaymentStatus.UNPAID)
                 .amount(doctor.getConsultationFee())
                 .reason(request.reason())
+                .idempotencyKey(idempotencyKey == null || idempotencyKey.isBlank()
+                        ? null : idempotencyKey.trim())
                 .build());
 
         return toResponse(appointment);
@@ -149,6 +189,7 @@ public class AppointmentService {
 
         validateFutureSlot(request.newDate(), request.newStartTime());
         validateApprovedLeave(appointment.getDoctor().getId(), request.newDate());
+        validateWorkingHours(appointment.getDoctor(), request.newDate(), request.newStartTime());
 
         boolean slotTaken = appointmentRequestRepository
                 .existsByDoctorIdAndAppointmentDateAndStartTimeAndStatusNot(
@@ -213,6 +254,21 @@ public class AppointmentService {
                 com.hospital.backend.enums.LeaveStatus.APPROVED
         )) {
             throw new ConflictException("This doctor is on approved leave on the selected date.");
+        }
+    }
+
+    private void validateWorkingHours(DoctorProfile doctor, LocalDate date, LocalTime startTime) {
+        if (workingHoursRepository == null) {
+            return;
+        }
+        java.time.DayOfWeek day = date.getDayOfWeek();
+        boolean withinHours = workingHoursRepository
+                .findByDoctorIdAndDayOfWeekAndActiveTrue(doctor.getId(), day)
+                .stream()
+                .anyMatch(hours -> !startTime.isBefore(hours.getStartTime())
+                        && !startTime.plusMinutes(doctor.getSlotDurationMins()).isAfter(hours.getEndTime()));
+        if (!withinHours) {
+            throw new ConflictException("The selected time is outside the doctor's working hours.");
         }
     }
 
