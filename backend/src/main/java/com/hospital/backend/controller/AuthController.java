@@ -40,6 +40,7 @@ public class AuthController {
         return ResponseEntity.ok(authService.refresh(request));
     }
 
+    @PostMapping("/logout")
     public ResponseEntity<Map<String, String>> logout(
             @Valid @RequestBody RefreshTokenRequest request) {
 
