@@ -36,4 +36,16 @@ public interface AppointmentRequestRepository extends JpaRepository<Appointment,
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate
     );
+
+    @Query("""
+        SELECT a FROM Appointment a
+        WHERE a.doctor.id = :doctorId
+          AND a.appointmentDate BETWEEN :startDate AND :endDate
+          AND a.status IN ('PENDING_PAYMENT', 'CONFIRMED', 'RESCHEDULED')
+    """)
+    List<Appointment> findConflictingAppointments(
+            @Param("doctorId") Long doctorId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
 }

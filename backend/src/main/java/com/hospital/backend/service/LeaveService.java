@@ -4,8 +4,10 @@ import com.hospital.backend.dto.request.LeaveRequestDto;
 import com.hospital.backend.dto.request.ReviewLeaveRequest;
 import com.hospital.backend.dto.response.LeaveResponse;
 import com.hospital.backend.entity.DoctorProfile;
+import com.hospital.backend.entity.Appointment;
 import com.hospital.backend.entity.LeaveRequest;
 import com.hospital.backend.entity.User;
+import com.hospital.backend.enums.AppointmentStatus;
 import com.hospital.backend.enums.LeaveStatus;
 import com.hospital.backend.exception.ConflictException;
 import com.hospital.backend.exception.ResourceNotFoundException;
@@ -91,7 +93,24 @@ public class LeaveService {
         leave.setStatus(request.approve() ? LeaveStatus.APPROVED : LeaveStatus.REJECTED);
         leave.setAdminComment(request.adminComment());
 
-        return toResponse(leaveRequestRepository.save(leave));
+        LeaveRequest savedLeave = leaveRequestRepository.save(leave);
+
+        if (request.approve()) {
+            List<Appointment> conflictingAppointments =
+                    appointmentRequestRepository.findConflictingAppointments(
+                            leave.getDoctor().getId(),
+                            leave.getStartDate(),
+                            leave.getEndDate()
+                    );
+            for (Appointment appointment : conflictingAppointments) {
+                appointment.setStatus(AppointmentStatus.CANCELLED);
+            }
+            if (!conflictingAppointments.isEmpty()) {
+                appointmentRequestRepository.saveAll(conflictingAppointments);
+            }
+        }
+
+        return toResponse(savedLeave);
     }
 
     private LeaveResponse toResponse(LeaveRequest leave) {

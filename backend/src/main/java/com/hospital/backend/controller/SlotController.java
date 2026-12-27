@@ -2,6 +2,7 @@ package com.hospital.backend.controller;
 
 import com.hospital.backend.dto.request.WorkingHoursRequest;
 import com.hospital.backend.dto.response.SlotResponse;
+import com.hospital.backend.dto.response.DoctorAvailabilityResponse;
 import com.hospital.backend.dto.response.WorkingHoursResponse;
 import com.hospital.backend.service.SlotService;
 import jakarta.validation.Valid;
@@ -50,10 +51,13 @@ public class SlotController {
     }
 
     @GetMapping("/slots")
-    public List<SlotResponse> getAvailableSlots(
+    public DoctorAvailabilityResponse getAvailableSlots(
             @PathVariable Long doctorId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
     ) {
-        return slotService.getAvailableSlots(doctorId, date);
+        List<SlotResponse> slots = slotService.getAvailableSlots(doctorId, date);
+        boolean onLeave = slots.isEmpty()
+                && slotService.isDoctorOnApprovedLeave(doctorId, date);
+        return new DoctorAvailabilityResponse(doctorId, date, onLeave, slots);
     }
 }
