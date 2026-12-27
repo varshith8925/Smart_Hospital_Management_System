@@ -1,0 +1,59 @@
+package com.hospital.backend.controller;
+
+import com.hospital.backend.dto.request.WorkingHoursRequest;
+import com.hospital.backend.dto.response.SlotResponse;
+import com.hospital.backend.dto.response.WorkingHoursResponse;
+import com.hospital.backend.service.SlotService;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/doctors/{doctorId}")
+public class SlotController {
+
+    private final SlotService slotService;
+
+    public SlotController(SlotService slotService) {
+        this.slotService = slotService;
+    }
+
+    @GetMapping("/working-hours")
+    public List<WorkingHoursResponse> getWorkingHours(@PathVariable Long doctorId) {
+        return slotService.getWorkingHours(doctorId);
+    }
+
+    @PostMapping("/working-hours")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DOCTOR')")
+    public ResponseEntity<WorkingHoursResponse> addWorkingHours(
+            @PathVariable Long doctorId,
+            @Valid @RequestBody WorkingHoursRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(slotService.addWorkingHours(doctorId, request));
+    }
+
+    @DeleteMapping("/working-hours/{workingHoursId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DOCTOR')")
+    public ResponseEntity<Void> deleteWorkingHours(
+            @PathVariable Long doctorId,
+            @PathVariable Long workingHoursId
+    ) {
+        slotService.deleteWorkingHours(doctorId, workingHoursId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/slots")
+    public List<SlotResponse> getAvailableSlots(
+            @PathVariable Long doctorId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+    ) {
+        return slotService.getAvailableSlots(doctorId, date);
+    }
+}
