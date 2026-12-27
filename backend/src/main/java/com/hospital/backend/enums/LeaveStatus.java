@@ -1,0 +1,7 @@
+package com.hospital.backend.enums;
+
+public enum LeaveStatus {
+    PENDING,
+    APPROVED,
+    REJECTED
+}
