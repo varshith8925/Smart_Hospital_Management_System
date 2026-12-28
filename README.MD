@@ -97,6 +97,24 @@ All paths start with `/api`.
 | `GET`, `POST /admin/doctors`, `PATCH /admin/doctors/{id}/toggle-active` | Admin |
 | `GET /admin/dashboard`, `PATCH /admin/appointments/{id}/mark-paid` | Admin |
 
+## Development checks
+
+Run the available test and quality checks before submitting changes:
+
+```bash
+# Frontend
+cd frontend
+npm test
+npm run lint
+npm run build
+
+# Backend
+cd ../backend
+./mvnw test
+```
+
+On Windows, use `mvnw.cmd test` in place of `./mvnw test`.
+
 ## Project status
 
 This project is in progress.
