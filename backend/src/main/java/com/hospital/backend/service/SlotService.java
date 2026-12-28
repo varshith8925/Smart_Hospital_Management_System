@@ -117,8 +117,8 @@ public class SlotService {
         }
         DayOfWeek day = date.getDayOfWeek();
 
-        List<WorkingHours> shifts = workingHoursRepository
-                .findByDoctorIdAndDayOfWeekAndActiveTrue(doctor.getId(), day);
+        List<WorkingHours> shifts = new ArrayList<>(workingHoursRepository
+                .findByDoctorIdAndDayOfWeekAndActiveTrue(doctor.getId(), day));
 
         if (shifts.isEmpty()) {
             return List.of();
